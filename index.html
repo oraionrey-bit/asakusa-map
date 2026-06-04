@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asakusa Restaurants 🍜</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #eee; }
+    header {
+      padding: 16px 20px;
+      background: #1a1a1a;
+      border-bottom: 1px solid #333;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 20px; font-weight: 700; color: #fff; }
+    header p { font-size: 13px; color: #888; margin-top: 2px; }
+    #map { height: calc(100vh - 130px); width: 100%; }
+    .legend {
+      padding: 10px 20px;
+      background: #1a1a1a;
+      border-top: 1px solid #333;
+      display: flex;
+      gap: 20px;
+      font-size: 12px;
+      color: #aaa;
+      flex-wrap: wrap;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+
+    /* Popup styles */
+    .leaflet-popup-content-wrapper {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+      color: #eee;
+      padding: 0;
+    }
+    .leaflet-popup-content { margin: 0; min-width: 220px; }
+    .leaflet-popup-tip { background: #1e1e1e; }
+    .leaflet-popup-close-button { color: #888 !important; font-size: 18px !important; top: 8px !important; right: 8px !important; }
+
+    .popup-inner { padding: 16px; }
+    .popup-name { font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .popup-meta { font-size: 12px; color: #aaa; margin-bottom: 10px; }
+    .popup-desc { font-size: 13px; color: #ccc; line-height: 1.5; margin-bottom: 12px; }
+    .popup-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .popup-link {
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      text-decoration: none;
+      font-weight: 500;
+      border: 1px solid;
+      transition: opacity 0.15s;
+    }
+    .popup-link:hover { opacity: 0.8; }
+    .link-tabelog { color: #ff6b6b; border-color: #ff6b6b33; background: #ff6b6b11; }
+    .link-gmaps { color: #4ecdc4; border-color: #4ecdc433; background: #4ecdc411; }
+    .popup-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-right: 4px;
+      margin-bottom: 6px;
+    }
+    .badge-award { background: #ffd70022; color: #ffd700; border: 1px solid #ffd70044; }
+    .badge-cash { background: #ff6b6b22; color: #ff6b6b; border: 1px solid #ff6b6b44; }
+    .badge-price { background: #ffffff11; color: #ccc; border: 1px solid #ffffff22; }
+
+    /* Custom marker circles */
+    .marker-splurge { background: #ff6b6b; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(255,107,107,0.6); }
+    .marker-mid { background: #ffa552; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(255,165,82,0.6); }
+    .marker-budget { background: #51cf66; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(81,207,102,0.6); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🍜 Asakusa Eats</h1>
+      <p>Anthony's handpicked restaurants — all Friday lunch confirmed</p>
+    </div>
+  </header>
+  <div id="map"></div>
+  <div class="legend">
+    <div class="legend-item"><div class="dot" style="background:#ff6b6b"></div> Splurge (¥15,000+)</div>
+    <div class="legend-item"><div class="dot" style="background:#ffa552"></div> Mid-range (¥2,000–10,000)</div>
+    <div class="legend-item"><div class="dot" style="background:#51cf66"></div> Budget (¥1,000–4,500)</div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map', {
+      center: [35.7145, 139.7970],
+      zoom: 15,
+      zoomControl: true
+    });
+
+    // Dark tile layer
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }).addTo(map);
+
+    function makeIcon(tier) {
+      const colors = { splurge: '#ff6b6b', mid: '#ffa552', budget: '#51cf66' };
+      const c = colors[tier];
+      return L.divIcon({
+        className: '',
+        html: `<div style="width:18px;height:18px;border-radius:50%;background:${c};border:3px solid #fff;box-shadow:0 2px 8px ${c}99"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        popupAnchor: [0, -12]
+      });
+    }
+
+    const restaurants = [
+      {
+        name: "Nabeno-Ism",
+        lat: 35.7133, lng: 139.7954,
+        tier: "splurge",
+        cuisine: "French",
+        price: "¥20,000–29,999",
+        desc: "Tabelog Award Bronze 2026 (8 years running). River terrace facing Sumida River &amp; Tokyo Skytree view. Chef's course lunch only. Closed Mon.",
+        badges: [{ text: "🥉 Tabelog Bronze", cls: "badge-award" }, { text: "¥20k+", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13194700/",
+        gmaps: "https://maps.google.com/?cid=16023856539376575030"
+      },
+      {
+        name: "Hommage",
+        lat: 35.7185, lng: 139.7970,
+        tier: "splurge",
+        cuisine: "French",
+        price: "¥15,000–19,999",
+        desc: '"Asakusa French" — creative seasonal dishes, inviting atmosphere. Chef\'s course (+10% service charge). Closed Mon/Tue.',
+        badges: [{ text: "¥15k+", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13008700/",
+        gmaps: "https://maps.google.com/?cid=12111461835774294931"
+      },
+      {
+        name: "Sichuan Hashoku",
+        lat: 35.7156, lng: 139.8002,
+        tier: "mid",
+        cuisine: "Sichuan Chinese",
+        price: "¥5,000–6,000 / Set ¥13,200",
+        desc: "Tabelog 100 Best 2026. Authentic Sichuan with handmade fermented foods. Intense flavors, high-end ingredients. Closed Wed/Sun.",
+        badges: [{ text: "🏆 Tabelog 100", cls: "badge-award" }, { text: "¥5k–6k lunch", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13291652/",
+        gmaps: "https://maps.google.com/maps/search/Sichuan+Hashoku+Asakusa"
+      },
+      {
+        name: "Asakusa Sarashina Tenko",
+        lat: 35.7150, lng: 139.7950,
+        tier: "mid",
+        cuisine: "Soba",
+        price: "¥1,000–2,000",
+        desc: "Modern soba with handmade noodles — Tabelog 4.7. 4 min walk from Asakusa Station. Closed Wed.",
+        badges: [{ text: "⭐ 4.7", cls: "badge-award" }, { text: "¥1k–2k", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13304466/",
+        gmaps: "https://maps.google.com/maps/search/Sarashina+Tenko+Asakusa"
+      },
+      {
+        name: "TORASUZU",
+        lat: 35.7112, lng: 139.7970,
+        tier: "mid",
+        cuisine: "Yakitori + Sake Bar",
+        price: "¥2,000–3,000",
+        desc: "Tabelog 4.6. Multilingual menu, 10 seconds from Asakusa Metro Exit 1. Perfect for solo or quick lunch.",
+        badges: [{ text: "⭐ 4.6", cls: "badge-award" }, { text: "¥2k–3k", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13232128/",
+        gmaps: "https://maps.google.com/maps/search/TORASUZU+Asakusa"
+      },
+      {
+        name: "Men Mitsui",
+        lat: 35.7095, lng: 139.7904,
+        tier: "budget",
+        cuisine: "Ramen (Shoyu)",
+        price: "¥1,000–2,000",
+        desc: "Tabelog 100 Best 2025. Hidden alleyway ramen. 7 counter seats. Ticket machine outside. Hours: 11am–2:30pm. Closed Mon/Sun.",
+        badges: [{ text: "🏆 Tabelog 100", cls: "badge-award" }, { text: "💴 CASH ONLY", cls: "badge-cash" }, { text: "¥1k–2k", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13284327/",
+        gmaps: "https://maps.google.com/maps/search/Men+Mitsui+Asakusa"
+      },
+      {
+        name: "Tempura Bar Akimitsu",
+        lat: 35.7122, lng: 139.7955,
+        tier: "budget",
+        cuisine: "Tempura",
+        price: "Sets from ¥4,500",
+        desc: "Est. 1889 — only tempura bar in Asakusa. Fresh seafood + organic veg. Nostalgic Showa-era atmosphere. Open Fridays.",
+        badges: [{ text: "Est. 1889", cls: "badge-award" }, { text: "¥4.5k+", cls: "badge-price" }],
+        tabelog: "https://tabelog.com/en/tokyo/A1311/A131102/13217733/",
+        gmaps: "https://maps.google.com/?cid=4263055961174087167"
+      }
+    ];
+
+    restaurants.forEach(r => {
+      const badges = r.badges.map(b => `<span class="popup-badge ${b.cls}">${b.text}</span>`).join('');
+      const popup = `
+        <div class="popup-inner">
+          <div class="popup-name">${r.name}</div>
+          <div class="popup-meta">${r.cuisine} · ${r.price}</div>
+          <div>${badges}</div>
+          <div class="popup-desc">${r.desc}</div>
+          <div class="popup-links">
+            <a href="${r.tabelog}" target="_blank" class="popup-link link-tabelog">📋 Tabelog</a>
+            <a href="${r.gmaps}" target="_blank" class="popup-link link-gmaps">📍 Google Maps</a>
+          </div>
+        </div>
+      `;
+      L.marker([r.lat, r.lng], { icon: makeIcon(r.tier) })
+        .addTo(map)
+        .bindPopup(popup, { maxWidth: 280 })
+        .on('mouseover', function() { this.openPopup(); });
+    });
+  </script>
+</body>
+</html>
